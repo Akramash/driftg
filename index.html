@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Three.js Drift Demo (No Assets)</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="hud" aria-live="polite">
+      <div class="row">
+        <div class="pill"><span class="k">WASD</span> Drive</div>
+        <div class="pill"><span class="k">SPACE</span> Drift / Burst</div>
+        <div class="pill"><span class="k">R</span> Reset</div>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><span class="label">Drift</span> <span id="uiDrift">OFF</span></div>
+        <div class="stat"><span class="label">Angle</span> <span id="uiAngle">0°</span></div>
+        <div class="stat"><span class="label">Speed</span> <span id="uiSpeed">0</span></div>
+      </div>
+
+      <div class="bar" title="Drift angle">
+        <div class="center"></div>
+        <div id="barLeft" class="fill left"></div>
+        <div id="barRight" class="fill right"></div>
+      </div>
+
+      <div class="hint" id="fileHint" hidden>
+        Your browser blocked local ES module imports. Try Firefox, or launch Chrome with
+        <code>--allow-file-access-from-files</code>.
+      </div>
+    </div>
+
+    <canvas id="c"></canvas>
+
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>
