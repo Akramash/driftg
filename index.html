@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Three.js Drift Demo</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="ui-overlay">
+        <div class="ui-panel">
+            <div id="drift-status">Drift: OFF</div>
+            <div id="drift-angle">Angle: 0°</div>
+            <div id="speed">Speed: 0</div>
+        </div>
+        <div id="drift-bar-container">
+            <div id="drift-bar"></div>
+        </div>
+    </div>
+    <canvas id="game-canvas"></canvas>
+    <script type="module" src="game.js"></script>
+</body>
+</html>
