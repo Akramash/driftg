@@ -1,0 +1,216 @@
+/* Reset and base styles */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    overflow: hidden;
+    background: #1a1a2e;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    color: #ffffff;
+}
+
+#game-container {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+}
+
+#game-container canvas {
+    display: block;
+}
+
+/* UI Overlay */
+#ui-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 10;
+}
+
+/* Stats Panel */
+#stats {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(10px);
+    border-radius: 12px;
+    padding: 15px 20px;
+    min-width: 160px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 5px 0;
+    font-size: 16px;
+}
+
+.stat-row .label {
+    color: rgba(255, 255, 255, 0.7);
+    font-weight: 500;
+}
+
+.stat-row .value {
+    font-weight: bold;
+    font-family: 'Courier New', monospace;
+    font-size: 18px;
+}
+
+#drift-status.on {
+    color: #00ff88;
+    text-shadow: 0 0 10px #00ff88;
+}
+
+#drift-status.off {
+    color: #ff4444;
+}
+
+#drift-angle {
+    color: #00d4ff;
+}
+
+#speed {
+    color: #ffaa00;
+}
+
+/* Drift Bar */
+#drift-bar-container {
+    position: absolute;
+    bottom: 40px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 400px;
+    max-width: 90vw;
+}
+
+#drift-bar-bg {
+    position: relative;
+    height: 24px;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(10px);
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+#drift-bar-center {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 4px;
+    height: 100%;
+    background: rgba(255, 255, 255, 0.8);
+    transform: translateX(-50%);
+    z-index: 3;
+}
+
+.drift-bar {
+    position: absolute;
+    top: 2px;
+    height: calc(100% - 4px);
+    border-radius: 10px;
+    transition: width 0.05s ease-out;
+}
+
+#drift-bar-left {
+    right: 50%;
+    width: 0%;
+    margin-right: 2px;
+    background: linear-gradient(to left, #00ff88, #ffff00 50%, #ff4444);
+}
+
+#drift-bar-right {
+    left: 50%;
+    width: 0%;
+    margin-left: 2px;
+    background: linear-gradient(to right, #00ff88, #ffff00 50%, #ff4444);
+}
+
+#drift-bar-labels {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px 10px;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+/* Controls Help */
+#controls-help {
+    position: absolute;
+    bottom: 20px;
+    right: 20px;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(10px);
+    border-radius: 12px;
+    padding: 15px 20px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+#controls-help h3 {
+    font-size: 14px;
+    color: rgba(255, 255, 255, 0.9);
+    margin-bottom: 8px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+#controls-help p {
+    color: rgba(255, 255, 255, 0.7);
+}
+
+kbd {
+    display: inline-block;
+    background: rgba(255, 255, 255, 0.15);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    margin-right: 5px;
+    min-width: 24px;
+    text-align: center;
+}
+
+/* Responsive adjustments */
+@media (max-width: 600px) {
+    #stats {
+        top: 10px;
+        left: 10px;
+        padding: 10px 15px;
+        min-width: 140px;
+    }
+    
+    .stat-row {
+        font-size: 14px;
+    }
+    
+    .stat-row .value {
+        font-size: 16px;
+    }
+    
+    #drift-bar-container {
+        bottom: 80px;
+        width: 300px;
+    }
+    
+    #controls-help {
+        bottom: 10px;
+        right: 10px;
+        padding: 10px 15px;
+        font-size: 11px;
+    }
+}

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Drift Demo - Three.js</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Game Canvas Container -->
+    <div id="game-container"></div>
+    
+    <!-- UI Overlay -->
+    <div id="ui-overlay">
+        <div id="stats">
+            <div class="stat-row">
+                <span class="label">Drift:</span>
+                <span id="drift-status" class="value off">OFF</span>
+            </div>
+            <div class="stat-row">
+                <span class="label">Angle:</span>
+                <span id="drift-angle" class="value">0°</span>
+            </div>
+            <div class="stat-row">
+                <span class="label">Speed:</span>
+                <span id="speed" class="value">0</span>
+            </div>
+        </div>
+        
+        <!-- Drift Angle Bar -->
+        <div id="drift-bar-container">
+            <div id="drift-bar-bg">
+                <div id="drift-bar-center"></div>
+                <div id="drift-bar-left" class="drift-bar"></div>
+                <div id="drift-bar-right" class="drift-bar"></div>
+            </div>
+            <div id="drift-bar-labels">
+                <span>80°</span>
+                <span>45°</span>
+                <span>0°</span>
+                <span>45°</span>
+                <span>80°</span>
+            </div>
+        </div>
+        
+        <!-- Controls Help -->
+        <div id="controls-help">
+            <h3>Controls</h3>
+            <p><kbd>W</kbd> Accelerate</p>
+            <p><kbd>S</kbd> Reverse</p>
+            <p><kbd>A</kbd>/<kbd>D</kbd> Steer</p>
+            <p><kbd>SPACE</kbd> Drift (hold/tap)</p>
+        </div>
+    </div>
+    
+    <!-- Load Three.js first, then game script -->
+    <!-- Note: Using regular scripts (not modules) for file:// compatibility -->
+    <script src="three.module.js"></script>
+    <script src="game.js"></script>
+</body>
+</html>
