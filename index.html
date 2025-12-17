@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Three.js Drift Demo</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="canvas-container"></div>
+    
+    <div id="ui-layer">
+        <div id="drift-status" class="stat-line">Drift: OFF</div>
+        <div id="angle-display" class="stat-line">Angle: 0°</div>
+        <div id="speed-display" class="stat-line">Speed: 0</div>
+    </div>
+
+    <div id="drift-bar-container">
+        <div id="drift-bar-fill"></div>
+        <div id="drift-bar-center"></div>
+    </div>
+
+    <div id="instructions">
+        WASD to Drive<br>
+        SPACE to Drift<br>
+        Hold Space + A/D for Angle<br>
+        Donut: Hold Space at 65-80°
+    </div>
+
+    <script type="module" src="game.js"></script>
+</body>
+</html>
