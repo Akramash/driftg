@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Drift Racer - Three.js Demo</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Game Canvas Container -->
+    <div id="game-container"></div>
+    
+    <!-- UI Overlay -->
+    <div id="ui-overlay">
+        <div class="ui-panel">
+            <div class="ui-row">
+                <span class="ui-label">Drift:</span>
+                <span id="drift-status" class="ui-value">OFF</span>
+            </div>
+            <div class="ui-row">
+                <span class="ui-label">Angle:</span>
+                <span id="drift-angle" class="ui-value">0°</span>
+            </div>
+            <div class="ui-row">
+                <span class="ui-label">Speed:</span>
+                <span id="speed-value" class="ui-value">0</span>
+            </div>
+        </div>
+        
+        <!-- Drift Bar -->
+        <div id="drift-bar-container">
+            <div id="drift-bar-bg">
+                <div id="drift-bar-center"></div>
+                <div id="drift-bar-left" class="drift-bar-fill"></div>
+                <div id="drift-bar-right" class="drift-bar-fill"></div>
+            </div>
+            <div class="drift-bar-labels">
+                <span>-80°</span>
+                <span>-45°</span>
+                <span>0°</span>
+                <span>45°</span>
+                <span>80°</span>
+            </div>
+        </div>
+        
+        <!-- Controls Help -->
+        <div class="controls-help">
+            <div><strong>WASD</strong> - Drive</div>
+            <div><strong>SPACE</strong> - Drift (hold or tap)</div>
+            <div><strong>A/D + SPACE</strong> - Control drift angle</div>
+        </div>
+    </div>
+    
+    <script type="module" src="game.js"></script>
+</body>
+</html>
