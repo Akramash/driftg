@@ -231,10 +231,11 @@ function updateMovement(dt) {
 
     // Update target yaw based on steering with progressive ramp-up
     // Speed-dependent: faster = wider turns
-    // Calculate dynamic steering rate based on hold time (1x → 2.5x over 1.5s)
+    // Calculate dynamic steering rate with exponential curve (1x → 3x over 1.5s)
     const activeHoldTime = keys['a'] ? state.steeringHoldTime.a : (keys['d'] ? state.steeringHoldTime.d : 0);
     const holdProgress = Math.min(1, activeHoldTime / 1.5);
-    const dynamicSteeringRate = DRIFT_STEERING_RATE * (1 + holdProgress * 1.5);
+    const exponentialProgress = Math.pow(holdProgress, 1.7); // Exponential curve for smoother buildup early, tighter at max
+    const dynamicSteeringRate = DRIFT_STEERING_RATE * (1 + exponentialProgress * 2.0);
     
     const speedFactor = Math.max(0.3, 1.0 - car.speed * SPEED_TURN_SCALE);
     const turnAmount = steerInput * dynamicSteeringRate * speedFactor * (1 + car.speed * 0.5);
@@ -331,13 +332,13 @@ function updateDrift(dt) {
     // Visual offset depends on turn strength and speed
     const turnStrength = Math.abs(normalizedYawDiff);
     const speedFactor = Math.min(car.speed / MAX_SPEED, 1.0);
-    const visualOffsetTarget = normalizedYawDiff * 1.5 * speedFactor; // Exaggerate drift visually
+    const visualOffsetTarget = normalizedYawDiff * 2.0 * speedFactor; // Increased exaggeration for more diagonal look
     
     // Smooth the visual offset to prevent snapping
-    car.visualDriftOffset += (visualOffsetTarget - car.visualDriftOffset) * 0.2;
+    car.visualDriftOffset += (visualOffsetTarget - car.visualDriftOffset) * 0.25; // Slightly higher smoothing speed
     
-    // Clamp visual offset to reasonable range (10-25° max)
-    const maxVisualAngle = Math.PI / 7; // ~25 degrees
+    // Clamp visual offset to wider range (up to ~36° max)
+    const maxVisualAngle = Math.PI / 5; // ~36 degrees
     car.visualDriftOffset = Math.max(-maxVisualAngle, Math.min(maxVisualAngle, car.visualDriftOffset));
 
     // Spawn smoke particles when turning/steering
