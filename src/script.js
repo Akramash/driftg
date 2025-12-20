@@ -37,6 +37,7 @@ const SMOKE_SPAWN_RATE = 0.25; // Probability per frame when drifting
 
 const state = {
     keys: {},
+    steeringHoldTime: { a: 0, d: 0 },
     car: {
         position: new THREE.Vector3(0, 0.5, 0),
         velocity: new THREE.Vector3(0, 0, 0),
@@ -192,6 +193,23 @@ function updateMovement(dt) {
         steerInput = 1;
     }
 
+    // Track steering hold time for progressive ramp-up
+    if (keys['a']) {
+        state.steeringHoldTime.a += dt;
+    } else {
+        state.steeringHoldTime.a = 0;
+    }
+    
+    if (keys['d']) {
+        state.steeringHoldTime.d += dt;
+    } else {
+        state.steeringHoldTime.d = 0;
+    }
+    
+    // Clamp hold times to 1.5 seconds
+    state.steeringHoldTime.a = Math.min(1.5, state.steeringHoldTime.a);
+    state.steeringHoldTime.d = Math.min(1.5, state.steeringHoldTime.d);
+
     // Calculate forward direction from current yaw
     const forwardX = Math.sin(car.yaw);
     const forwardZ = Math.cos(car.yaw);
@@ -211,14 +229,19 @@ function updateMovement(dt) {
         car.velocity.multiplyScalar(0.95); // Gentle drag
     }
 
-    // Update target yaw based on steering
+    // Update target yaw based on steering with progressive ramp-up
     // Speed-dependent: faster = wider turns
-    // Always use drift steering rate for smooth always-drifting feel
+    // Calculate dynamic steering rate based on hold time (1x → 2.5x over 1.5s)
+    const activeHoldTime = keys['a'] ? state.steeringHoldTime.a : (keys['d'] ? state.steeringHoldTime.d : 0);
+    const holdProgress = Math.min(1, activeHoldTime / 1.5);
+    const dynamicSteeringRate = DRIFT_STEERING_RATE * (1 + holdProgress * 1.5);
+    
     const speedFactor = Math.max(0.3, 1.0 - car.speed * SPEED_TURN_SCALE);
-    const turnAmount = steerInput * DRIFT_STEERING_RATE * speedFactor * (1 + car.speed * 0.5);
+    const turnAmount = steerInput * dynamicSteeringRate * speedFactor * (1 + car.speed * 0.5);
 
     if (Math.abs(steerInput) > 0.1) {
-        car.targetYaw += turnAmount;
+        // Smooth the turn amount application to prevent jerks
+        car.targetYaw += turnAmount * (1 - Math.exp(-dt * 60));
     }
 
     // Smooth yaw interpolation (no instant turning)
