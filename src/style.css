@@ -18,34 +18,22 @@ body {
     align-items: center;
 }
 
-#ui-overlay {
+#hud {
     position: fixed;
     top: 20px;
     left: 20px;
     color: #fff;
     font-size: 18px;
     z-index: 100;
-    background: rgba(0, 0, 0, 0.5);
-    padding: 15px;
+    background: rgba(0, 0, 0, 0.6);
+    padding: 15px 20px;
     border-radius: 8px;
+    line-height: 1.8;
 }
 
-.ui-item {
-    margin-bottom: 10px;
-}
-
-.ui-item:last-child {
-    margin-bottom: 0;
-}
-
-.ui-label {
-    color: #aaa;
-    margin-right: 10px;
-}
-
-.ui-value {
-    color: #0ff;
-    font-weight: bold;
+#hud p {
+    margin: 0;
+    white-space: nowrap;
 }
 
 #drift-status {
@@ -54,4 +42,12 @@ body {
 
 #drift-status.on {
     color: #0f0;
+}
+
+#speed-display {
+    color: #0ff;
+}
+
+#angle-display {
+    color: #ff0;
 }

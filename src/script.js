@@ -1,308 +1,480 @@
-// Game state
-const gameState = {
+import * as THREE from 'three';
+
+// ============================================================================
+// TUNING CONSTANTS - Easy to adjust for feel
+// ============================================================================
+
+// Movement
+const ACCELERATION = 0.12;
+const BRAKE_FORCE = 0.15;
+const MAX_SPEED = 0.6;
+const BASE_FRICTION = 0.98; // Normal grip friction
+const DRIFT_FRICTION = 0.94; // Reduced friction when drifting (~70% grip)
+
+// Steering
+const STEERING_RATE = 0.08; // Base steering sensitivity
+const DRIFT_STEERING_RATE = 0.12; // Increased steering in drift mode
+const TURN_LERP = 0.08; // Smoothness of yaw interpolation (0.05-0.1 range)
+const SPEED_TURN_SCALE = 0.3; // How much speed affects turn width
+
+// Drift
+const DRIFT_ANGLE_RATE = 0.15; // How quickly drift angle builds up
+const DRIFT_ANGLE_DECAY = 0.92; // How quickly drift angle reduces when not steering
+const DRIFT_VELOCITY_BLEND = 0.15; // Grip strength in drift mode (lower = more slide, velocity lags behind yaw more)
+
+// Camera
+const CAMERA_DISTANCE = 10;
+const CAMERA_HEIGHT = 5;
+const CAMERA_FOLLOW_SPEED = 0.1;
+const CAMERA_YAW_LAG = 0.15; // How much camera trails during drift
+
+// Smoke
+const SMOKE_SPAWN_RATE = 0.25; // Probability per frame when drifting
+
+// ============================================================================
+// GAME STATE
+// ============================================================================
+
+const state = {
     keys: {},
     driftMode: false,
     car: {
-        position: { x: 0, y: 0.5, z: 0 },
-        rotation: 0,
-        velocity: { x: 0, z: 0 },
-        speed: 0,
-        driftAngle: 0
+        position: new THREE.Vector3(0, 0.5, 0),
+        velocity: new THREE.Vector3(0, 0, 0),
+        yaw: 0, // Current facing direction
+        targetYaw: 0, // Target heading (lerps toward this)
+        driftAngle: 0, // Sideways yaw offset during drift
+        speed: 0
     },
-    smokeParticles: []
+    camera: {
+        position: new THREE.Vector3(0, CAMERA_HEIGHT, CAMERA_DISTANCE),
+        targetYaw: 0 // Camera yaw with lag
+    },
+    smokeParticles: [],
+    lastTime: performance.now()
 };
 
-// Constants
-const ACCELERATION = 0.15;
-const DRIFT_ACCELERATION = 0.045; // ~70% reduction
-const MAX_SPEED = 0.5;
-const FRICTION = 0.95;
-const STEERING_SENSITIVITY = 0.03;
-const DRIFT_STEERING_SENSITIVITY = 0.06; // Increased during drift
-const DRIFT_SLIDE_OFFSET = 0.02; // Sideways drift amount
-const DRIFT_RECOVERY = 0.92; // How quickly drift angle reduces when not drifting
+// ============================================================================
+// THREE.JS SETUP
+// ============================================================================
 
-// Initialize Three.js
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x222222);
-scene.fog = new THREE.Fog(0x222222, 50, 200);
+let scene, camera, renderer, carMesh, wheels, smokeMaterial;
 
-const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-camera.position.set(0, 5, 10);
+function initScene() {
+    // Scene
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1a1a1a);
+    scene.fog = new THREE.Fog(0x1a1a1a, 50, 200);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
-document.getElementById('canvas-container').appendChild(renderer.domElement);
+    // Camera
+    camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.copy(state.camera.position);
 
-// Lighting
-const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
-scene.add(ambientLight);
+    // Renderer
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.getElementById('canvas-container').appendChild(renderer.domElement);
 
-const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
-directionalLight.position.set(10, 20, 10);
-directionalLight.castShadow = true;
-directionalLight.shadow.mapSize.width = 2048;
-directionalLight.shadow.mapSize.height = 2048;
-scene.add(directionalLight);
+    // Lighting
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+    scene.add(ambientLight);
 
-// Ground plane
-const groundGeometry = new THREE.PlaneGeometry(200, 200);
-const groundMaterial = new THREE.MeshStandardMaterial({ 
-    color: 0x333333,
-    roughness: 0.8,
-    metalness: 0.1
-});
-const ground = new THREE.Mesh(groundGeometry, groundMaterial);
-ground.rotation.x = -Math.PI / 2;
-ground.receiveShadow = true;
-scene.add(ground);
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    directionalLight.position.set(10, 20, 10);
+    directionalLight.castShadow = true;
+    directionalLight.shadow.mapSize.width = 2048;
+    directionalLight.shadow.mapSize.height = 2048;
+    directionalLight.shadow.camera.near = 0.5;
+    directionalLight.shadow.camera.far = 50;
+    directionalLight.shadow.camera.left = -20;
+    directionalLight.shadow.camera.right = 20;
+    directionalLight.shadow.camera.top = 20;
+    directionalLight.shadow.camera.bottom = -20;
+    scene.add(directionalLight);
 
-// Add grid helper for reference
-const gridHelper = new THREE.GridHelper(200, 20, 0x444444, 0x222222);
-scene.add(gridHelper);
+    // Ground
+    const groundGeometry = new THREE.PlaneGeometry(200, 200);
+    const groundMaterial = new THREE.MeshStandardMaterial({
+        color: 0x2a2a2a,
+        roughness: 0.9,
+        metalness: 0.1
+    });
+    const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
 
-// Car body (box)
-const carBodyGeometry = new THREE.BoxGeometry(2, 0.8, 4);
-const carBodyMaterial = new THREE.MeshStandardMaterial({ color: 0xff4444 });
-const carBody = new THREE.Mesh(carBodyGeometry, carBodyMaterial);
-carBody.position.y = 0.4;
-carBody.castShadow = true;
-carBody.receiveShadow = true;
+    // Grid helper
+    const gridHelper = new THREE.GridHelper(200, 20, 0x444444, 0x222222);
+    scene.add(gridHelper);
 
-// Car group
-const carMesh = new THREE.Group();
-carMesh.add(carBody);
+    // Car body
+    const carBodyGeometry = new THREE.BoxGeometry(2, 0.8, 4);
+    const carBodyMaterial = new THREE.MeshStandardMaterial({ color: 0xff3333 });
+    const carBody = new THREE.Mesh(carBodyGeometry, carBodyMaterial);
+    carBody.position.y = 0.4;
+    carBody.castShadow = true;
+    carBody.receiveShadow = true;
 
-// Wheels (cylinders)
-const wheelGeometry = new THREE.CylinderGeometry(0.3, 0.3, 0.2, 16);
-const wheelMaterial = new THREE.MeshStandardMaterial({ color: 0x222222 });
-const wheels = [];
+    // Car group
+    carMesh = new THREE.Group();
+    carMesh.add(carBody);
 
-const wheelPositions = [
-    { x: -0.7, z: 1.2 },  // Front left
-    { x: 0.7, z: 1.2 },   // Front right
-    { x: -0.7, z: -1.2 }, // Rear left
-    { x: 0.7, z: -1.2 }   // Rear right
-];
+    // Wheels
+    const wheelGeometry = new THREE.CylinderGeometry(0.3, 0.3, 0.2, 16);
+    const wheelMaterial = new THREE.MeshStandardMaterial({ color: 0x111111 });
+    wheels = [];
 
-wheelPositions.forEach(pos => {
-    const wheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
-    wheel.rotation.z = Math.PI / 2;
-    wheel.position.set(pos.x, 0.3, pos.z);
-    wheel.castShadow = true;
-    carMesh.add(wheel);
-    wheels.push(wheel);
-});
+    const wheelPositions = [
+        { x: -0.7, z: 1.2 },
+        { x: 0.7, z: 1.2 },
+        { x: -0.7, z: -1.2 },
+        { x: 0.7, z: -1.2 }
+    ];
 
-carMesh.position.set(gameState.car.position.x, gameState.car.position.y, gameState.car.position.z);
-scene.add(carMesh);
+    wheelPositions.forEach(pos => {
+        const wheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(pos.x, 0.3, pos.z);
+        wheel.castShadow = true;
+        carMesh.add(wheel);
+        wheels.push(wheel);
+    });
 
-// Smoke particle material
-const smokeMaterial = new THREE.MeshBasicMaterial({ 
-    color: 0x888888,
-    transparent: true,
-    opacity: 0.6
-});
+    carMesh.position.copy(state.car.position);
+    scene.add(carMesh);
 
-// Update UI
-function updateUI() {
-    const driftStatus = document.getElementById('drift-status');
-    const speedValue = document.getElementById('speed-value');
-    const angleValue = document.getElementById('angle-value');
-    
-    driftStatus.textContent = gameState.driftMode ? 'ON' : 'OFF';
-    driftStatus.className = gameState.driftMode ? 'ui-value on' : 'ui-value';
-    
-    speedValue.textContent = gameState.car.speed.toFixed(2);
-    
-    const angleDeg = (gameState.car.driftAngle * 180 / Math.PI).toFixed(0);
-    angleValue.textContent = `${angleDeg}°`;
+    // Smoke material
+    smokeMaterial = new THREE.MeshBasicMaterial({
+        color: 0x666666,
+        transparent: true,
+        opacity: 0.5
+    });
 }
 
-// Input handling
+// ============================================================================
+// INPUT HANDLING
+// ============================================================================
+
 window.addEventListener('keydown', (e) => {
-    gameState.keys[e.key.toLowerCase()] = true;
-    
-    if (e.key === ' ') {
+    const key = e.key.toLowerCase();
+    state.keys[key] = true;
+
+    if (key === ' ') {
         e.preventDefault();
-        gameState.driftMode = true;
+        state.driftMode = true;
     }
 });
 
 window.addEventListener('keyup', (e) => {
-    if (e.key === ' ') {
+    const key = e.key.toLowerCase();
+    
+    if (key === ' ') {
         e.preventDefault();
-        gameState.driftMode = false;
+        state.driftMode = false;
     }
     
-    delete gameState.keys[e.key.toLowerCase()];
+    delete state.keys[key];
 });
 
-// Spawn smoke particle
-function spawnSmoke(x, z, angle) {
-    const smokeGeometry = new THREE.SphereGeometry(0.2, 8, 8);
+// ============================================================================
+// MOVEMENT & DRIFT LOGIC
+// ============================================================================
+
+function updateMovement(dt) {
+    const car = state.car;
+    const keys = state.keys;
+
+    // Forward/backward input
+    let accelInput = 0;
+    if (keys['w']) {
+        accelInput = 1;
+    } else if (keys['s']) {
+        accelInput = -1;
+    }
+
+    // Steering input
+    let steerInput = 0;
+    if (keys['a']) {
+        steerInput = -1;
+    } else if (keys['d']) {
+        steerInput = 1;
+    }
+
+    // Calculate forward direction from current yaw
+    const forwardX = Math.sin(car.yaw);
+    const forwardZ = Math.cos(car.yaw);
+
+    // Apply acceleration (reduced in drift mode)
+    const accel = state.driftMode ? ACCELERATION * 0.3 : ACCELERATION;
+    const accelVec = new THREE.Vector3(forwardX * accel * accelInput, 0, forwardZ * accel * accelInput);
+
+    // Apply braking
+    if (keys['s'] && car.speed > 0.01) {
+        const brakeVec = new THREE.Vector3(-car.velocity.x * BRAKE_FORCE, 0, -car.velocity.z * BRAKE_FORCE);
+        car.velocity.add(brakeVec);
+    }
+
+    // Update target yaw based on steering
+    // Speed-dependent: faster = wider turns
+    const speedFactor = Math.max(0.3, 1.0 - car.speed * SPEED_TURN_SCALE);
+    const steeringRate = state.driftMode ? DRIFT_STEERING_RATE : STEERING_RATE;
+    const turnAmount = steerInput * steeringRate * speedFactor * (1 + car.speed * 0.5);
+
+    if (Math.abs(steerInput) > 0.1) {
+        car.targetYaw += turnAmount;
+    }
+
+    // Smooth yaw interpolation (no instant turning)
+    const yawDiff = car.targetYaw - car.yaw;
+    // Normalize angle difference to [-PI, PI]
+    let normalizedDiff = yawDiff;
+    while (normalizedDiff > Math.PI) normalizedDiff -= Math.PI * 2;
+    while (normalizedDiff < -Math.PI) normalizedDiff += Math.PI * 2;
+    
+    car.yaw += normalizedDiff * TURN_LERP;
+
+    // Update velocity with acceleration
+    // Formula: velocity = velocity * (1 - grip) + forwardVector * accel
+    // In drift mode, grip is lower, so velocity maintains more of its current direction (lags behind yaw)
+    const grip = state.driftMode ? DRIFT_VELOCITY_BLEND : 0.3; // Normal grip is higher
+    
+    if (car.speed > 0.01) {
+        // Blend velocity direction toward forward direction based on grip
+        const forwardVec = new THREE.Vector3(forwardX, 0, forwardZ);
+        const velDir = car.velocity.clone().normalize();
+        
+        // Blend direction: (1 - grip) keeps current direction, grip pulls toward forward
+        const blendedDir = velDir.clone().multiplyScalar(1 - grip)
+            .add(forwardVec.multiplyScalar(grip))
+            .normalize();
+        
+        // Apply blended direction while maintaining speed
+        car.velocity.copy(blendedDir.multiplyScalar(car.speed));
+    }
+    
+    // Add forward acceleration
+    car.velocity.add(accelVec);
+
+    // Apply friction (different in drift mode)
+    const friction = state.driftMode ? DRIFT_FRICTION : BASE_FRICTION;
+    car.velocity.multiplyScalar(friction);
+
+    // Limit speed
+    car.speed = car.velocity.length();
+    if (car.speed > MAX_SPEED) {
+        car.velocity.normalize().multiplyScalar(MAX_SPEED);
+        car.speed = MAX_SPEED;
+    }
+}
+
+function updateDrift(dt) {
+    const car = state.car;
+    const keys = state.keys;
+
+    if (!state.driftMode) {
+        // Gradually reduce drift angle when not drifting
+        car.driftAngle *= DRIFT_ANGLE_DECAY;
+        return;
+    }
+
+    // Steering input for drift angle adjustment
+    let steerInput = 0;
+    if (keys['a']) {
+        steerInput = -1;
+    } else if (keys['d']) {
+        steerInput = 1;
+    }
+
+    // Build up drift angle progressively when steering
+    // This represents the target sideways yaw offset
+    if (Math.abs(steerInput) > 0.1 && car.speed > 0.05) {
+        car.driftAngle += steerInput * DRIFT_ANGLE_RATE * dt;
+        // Clamp drift angle
+        car.driftAngle = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, car.driftAngle));
+    } else {
+        // Gradually reduce drift angle when not steering
+        car.driftAngle *= DRIFT_ANGLE_DECAY;
+    }
+
+    // Calculate actual drift angle from velocity vs yaw for visual feedback
+    if (car.speed > 0.05) {
+        const velAngle = Math.atan2(car.velocity.x, car.velocity.z);
+        let actualDriftAngle = velAngle - car.yaw;
+        // Normalize to [-PI, PI]
+        while (actualDriftAngle > Math.PI) actualDriftAngle -= Math.PI * 2;
+        while (actualDriftAngle < -Math.PI) actualDriftAngle += Math.PI * 2;
+        
+        // Smooth the displayed drift angle
+        car.driftAngle = actualDriftAngle * 0.5 + car.driftAngle * 0.5;
+    }
+
+    // Spawn smoke particles
+    if (car.speed > 0.1 && Math.random() < SMOKE_SPAWN_RATE) {
+        spawnSmoke();
+    }
+}
+
+// ============================================================================
+// CAMERA
+// ============================================================================
+
+function updateCamera(dt) {
+    const car = state.car;
+
+    // Calculate camera target position behind car
+    const cameraOffsetX = -Math.sin(car.yaw) * CAMERA_DISTANCE;
+    const cameraOffsetZ = -Math.cos(car.yaw) * CAMERA_DISTANCE;
+
+    const targetX = car.position.x + cameraOffsetX;
+    const targetZ = car.position.z + cameraOffsetZ;
+    const targetY = car.position.y + CAMERA_HEIGHT;
+
+    // Smooth camera follow
+    camera.position.x += (targetX - camera.position.x) * CAMERA_FOLLOW_SPEED;
+    camera.position.z += (targetZ - camera.position.z) * CAMERA_FOLLOW_SPEED;
+    camera.position.y += (targetY - camera.position.y) * CAMERA_FOLLOW_SPEED;
+
+    // Camera yaw lag during drift (trails slightly)
+    if (state.driftMode && Math.abs(car.driftAngle) > 0.1) {
+        const driftYawOffset = car.driftAngle * CAMERA_YAW_LAG;
+        state.camera.targetYaw = car.yaw + driftYawOffset;
+    } else {
+        state.camera.targetYaw = car.yaw;
+    }
+
+    // Look at car position (slightly ahead based on drift)
+    const lookAtX = car.position.x + Math.sin(state.camera.targetYaw) * 2;
+    const lookAtZ = car.position.z + Math.cos(state.camera.targetYaw) * 2;
+    camera.lookAt(lookAtX, car.position.y + 1, lookAtZ);
+}
+
+// ============================================================================
+// SMOKE PARTICLES
+// ============================================================================
+
+function spawnSmoke() {
+    const car = state.car;
+    const smokeGeometry = new THREE.SphereGeometry(0.15, 8, 8);
     const smoke = new THREE.Mesh(smokeGeometry, smokeMaterial.clone());
-    
-    // Position behind car
-    const offsetX = -Math.sin(angle) * 2;
-    const offsetZ = -Math.cos(angle) * 2;
-    
-    smoke.position.set(x + offsetX, 0.3, z + offsetZ);
-    smoke.scale.set(0.5, 0.5, 0.5);
-    
+
+    // Position behind car, offset by drift angle
+    const offsetX = -Math.sin(car.yaw) * 2.5;
+    const offsetZ = -Math.cos(car.yaw) * 2.5;
+    const sideOffsetX = Math.cos(car.yaw) * (Math.random() - 0.5) * 1.5;
+    const sideOffsetZ = -Math.sin(car.yaw) * (Math.random() - 0.5) * 1.5;
+
+    smoke.position.set(
+        car.position.x + offsetX + sideOffsetX,
+        0.2,
+        car.position.z + offsetZ + sideOffsetZ
+    );
+    smoke.scale.set(0.3, 0.3, 0.3);
+
     scene.add(smoke);
-    
-    gameState.smokeParticles.push({
+
+    state.smokeParticles.push({
         mesh: smoke,
         life: 1.0,
-        velocity: {
-            x: (Math.random() - 0.5) * 0.02,
-            y: 0.01 + Math.random() * 0.01,
-            z: (Math.random() - 0.5) * 0.02
-        }
+        velocity: new THREE.Vector3(
+            (Math.random() - 0.5) * 0.015,
+            0.008 + Math.random() * 0.008,
+            (Math.random() - 0.5) * 0.015
+        )
     });
 }
 
-// Update smoke particles
-function updateSmoke() {
-    for (let i = gameState.smokeParticles.length - 1; i >= 0; i--) {
-        const particle = gameState.smokeParticles[i];
-        particle.life -= 0.02;
-        
+function updateSmoke(dt) {
+    for (let i = state.smokeParticles.length - 1; i >= 0; i--) {
+        const particle = state.smokeParticles[i];
+        particle.life -= 0.015 * dt;
+
         if (particle.life <= 0) {
             scene.remove(particle.mesh);
             particle.mesh.geometry.dispose();
             particle.mesh.material.dispose();
-            gameState.smokeParticles.splice(i, 1);
+            state.smokeParticles.splice(i, 1);
             continue;
         }
-        
-        particle.mesh.position.x += particle.velocity.x;
-        particle.mesh.position.y += particle.velocity.y;
-        particle.mesh.position.z += particle.velocity.z;
-        
-        particle.mesh.material.opacity = particle.life * 0.6;
-        particle.mesh.scale.multiplyScalar(1.02);
+
+        particle.mesh.position.add(particle.velocity.clone().multiplyScalar(dt * 60));
+        particle.mesh.material.opacity = particle.life * 0.5;
+        particle.mesh.scale.multiplyScalar(1.01);
     }
 }
 
-// Game update loop
+// ============================================================================
+// UI UPDATE
+// ============================================================================
+
+function updateUI() {
+    const driftStatus = document.getElementById('drift-status');
+    const speedDisplay = document.getElementById('speed-display');
+    const angleDisplay = document.getElementById('angle-display');
+
+    driftStatus.textContent = `Drift: ${state.driftMode ? 'ON' : 'OFF'}`;
+    driftStatus.className = state.driftMode ? 'on' : '';
+
+    speedDisplay.textContent = `Speed: ${state.car.speed.toFixed(2)}`;
+
+    const angleDeg = (state.car.driftAngle * 180 / Math.PI).toFixed(0);
+    angleDisplay.textContent = `Angle: ${angleDeg}°`;
+}
+
+// ============================================================================
+// MAIN UPDATE LOOP
+// ============================================================================
+
 function update() {
-    const car = gameState.car;
-    const keys = gameState.keys;
-    
-    // Forward/backward movement
-    let acceleration = 0;
-    if (keys['w']) {
-        acceleration = gameState.driftMode ? DRIFT_ACCELERATION : ACCELERATION;
-    } else if (keys['s']) {
-        acceleration = -(gameState.driftMode ? DRIFT_ACCELERATION : ACCELERATION);
-    }
-    
-    // Steering
-    let steering = 0;
-    if (keys['a']) {
-        steering = gameState.driftMode ? -DRIFT_STEERING_SENSITIVITY : -STEERING_SENSITIVITY;
-    } else if (keys['d']) {
-        steering = gameState.driftMode ? DRIFT_STEERING_SENSITIVITY : STEERING_SENSITIVITY;
-    }
-    
-    // Apply rotation
-    if (car.speed > 0.01 || car.speed < -0.01) {
-        car.rotation += steering * Math.abs(car.speed) * 10;
-    }
-    
-    // Calculate forward direction
-    const forwardX = Math.sin(car.rotation);
-    const forwardZ = Math.cos(car.rotation);
-    
-    // Apply acceleration
-    car.velocity.x += forwardX * acceleration;
-    car.velocity.z += forwardZ * acceleration;
-    
-    // Apply drift slide offset when in drift mode
-    if (gameState.driftMode && car.speed > 0.05) {
-        const sideX = Math.cos(car.rotation);
-        const sideZ = -Math.sin(car.rotation);
-        car.velocity.x += sideX * DRIFT_SLIDE_OFFSET * Math.abs(car.speed);
-        car.velocity.z += sideZ * DRIFT_SLIDE_OFFSET * Math.abs(car.speed);
-        
-        // Update drift angle based on velocity vs forward direction
-        const velAngle = Math.atan2(car.velocity.x, car.velocity.z);
-        car.driftAngle = velAngle - car.rotation;
-        
-        // Spawn smoke occasionally
-        if (Math.random() < 0.3) {
-            spawnSmoke(car.position.x, car.position.z, car.rotation);
-        }
-    } else {
-        // Gradually reduce drift angle when not drifting
-        car.driftAngle *= DRIFT_RECOVERY;
-    }
-    
-    // Apply friction
-    car.velocity.x *= FRICTION;
-    car.velocity.z *= FRICTION;
-    
-    // Limit speed
-    const speed = Math.sqrt(car.velocity.x * car.velocity.x + car.velocity.z * car.velocity.z);
-    if (speed > MAX_SPEED) {
-        car.velocity.x = (car.velocity.x / speed) * MAX_SPEED;
-        car.velocity.z = (car.velocity.z / speed) * MAX_SPEED;
-    }
-    
-    car.speed = speed;
-    
+    const currentTime = performance.now();
+    const dt = Math.min((currentTime - state.lastTime) / 1000, 0.033); // Cap at ~30fps min
+    state.lastTime = currentTime;
+
+    // Update movement
+    updateMovement(dt);
+
+    // Update drift
+    updateDrift(dt);
+
     // Update position
-    car.position.x += car.velocity.x;
-    car.position.z += car.velocity.z;
-    
+    state.car.position.add(state.car.velocity.clone().multiplyScalar(dt * 60));
+
     // Update car mesh
-    carMesh.position.set(car.position.x, car.position.y, car.position.z);
-    carMesh.rotation.y = car.rotation;
-    
-    // Update wheel rotation (simple visual effect)
-    wheels.forEach((wheel, index) => {
-        wheel.rotation.x += car.speed * 5;
+    carMesh.position.copy(state.car.position);
+    carMesh.rotation.y = state.car.yaw + state.car.driftAngle;
+
+    // Update wheel rotation
+    wheels.forEach(wheel => {
+        wheel.rotation.x += state.car.speed * 4 * dt * 60;
     });
-    
-    // Update camera to follow car
-    const cameraDistance = 8;
-    const cameraHeight = 4;
-    const cameraOffsetX = -Math.sin(car.rotation) * cameraDistance;
-    const cameraOffsetZ = -Math.cos(car.rotation) * cameraDistance;
-    
-    const targetX = car.position.x + cameraOffsetX;
-    const targetZ = car.position.z + cameraOffsetZ;
-    
-    // Smooth camera follow
-    camera.position.x += (targetX - camera.position.x) * 0.1;
-    camera.position.z += (targetZ - camera.position.z) * 0.1;
-    camera.position.y += (car.position.y + cameraHeight - camera.position.y) * 0.1;
-    
-    camera.lookAt(car.position.x, car.position.y + 1, car.position.z);
-    
+
+    // Update camera
+    updateCamera(dt);
+
     // Update smoke
-    updateSmoke();
-    
+    updateSmoke(dt);
+
     // Update UI
     updateUI();
 }
 
-// Animation loop
 function animate() {
     requestAnimationFrame(animate);
     update();
     renderer.render(scene, camera);
 }
 
-// Handle window resize
+// ============================================================================
+// INITIALIZATION
+// ============================================================================
+
 window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// Start the game
+initScene();
 animate();

@@ -3,28 +3,26 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Simple Drift Game</title>
+    <title>Arcade Drift Game</title>
     <link rel="stylesheet" href="src/style.css">
 </head>
 <body>
     <div id="canvas-container"></div>
     
-    <div id="ui-overlay">
-        <div class="ui-item">
-            <span class="ui-label">Drift:</span>
-            <span id="drift-status" class="ui-value">OFF</span>
-        </div>
-        <div class="ui-item">
-            <span class="ui-label">Speed:</span>
-            <span id="speed-value" class="ui-value">0.00</span>
-        </div>
-        <div class="ui-item">
-            <span class="ui-label">Angle:</span>
-            <span id="angle-value" class="ui-value">0°</span>
-        </div>
+    <div id="hud">
+        <p id="drift-status">Drift: OFF</p>
+        <p id="speed-display">Speed: 0</p>
+        <p id="angle-display">Angle: 0°</p>
     </div>
     
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="src/script.js"></script>
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+    <script type="module" src="src/script.js"></script>
 </body>
 </html>
