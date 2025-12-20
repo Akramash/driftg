@@ -37,14 +37,14 @@ const SMOKE_SPAWN_RATE = 0.25; // Probability per frame when drifting
 
 const state = {
     keys: {},
-    driftMode: false,
     car: {
         position: new THREE.Vector3(0, 0.5, 0),
         velocity: new THREE.Vector3(0, 0, 0),
         yaw: 0, // Current facing direction
         targetYaw: 0, // Target heading (lerps toward this)
         driftAngle: 0, // Sideways yaw offset during drift
-        speed: 0
+        speed: 0,
+        visualDriftOffset: 0 // Smooth visual drift angle for car mesh
     },
     camera: {
         position: new THREE.Vector3(0, CAMERA_HEIGHT, CAMERA_DISTANCE),
@@ -161,21 +161,10 @@ function initScene() {
 window.addEventListener('keydown', (e) => {
     const key = e.key.toLowerCase();
     state.keys[key] = true;
-
-    if (key === ' ') {
-        e.preventDefault();
-        state.driftMode = true;
-    }
 });
 
 window.addEventListener('keyup', (e) => {
     const key = e.key.toLowerCase();
-    
-    if (key === ' ') {
-        e.preventDefault();
-        state.driftMode = false;
-    }
-    
     delete state.keys[key];
 });
 
@@ -207,21 +196,26 @@ function updateMovement(dt) {
     const forwardX = Math.sin(car.yaw);
     const forwardZ = Math.cos(car.yaw);
 
-    // Apply acceleration (reduced in drift mode)
-    const accel = state.driftMode ? ACCELERATION * 0.3 : ACCELERATION;
+    // Apply acceleration (always using drift-appropriate acceleration)
+    const accel = ACCELERATION * 0.7; // Slightly reduced for always-drifting feel
     const accelVec = new THREE.Vector3(forwardX * accel * accelInput, 0, forwardZ * accel * accelInput);
 
-    // Apply braking
+    // Apply braking (S key - light reverse/brake assist)
     if (keys['s'] && car.speed > 0.01) {
         const brakeVec = new THREE.Vector3(-car.velocity.x * BRAKE_FORCE, 0, -car.velocity.z * BRAKE_FORCE);
         car.velocity.add(brakeVec);
     }
 
+    // Apply spacebar brake (gentle handbrake - adds drag but keeps drift control)
+    if (keys[' '] && car.speed > 0.01) {
+        car.velocity.multiplyScalar(0.95); // Gentle drag
+    }
+
     // Update target yaw based on steering
     // Speed-dependent: faster = wider turns
+    // Always use drift steering rate for smooth always-drifting feel
     const speedFactor = Math.max(0.3, 1.0 - car.speed * SPEED_TURN_SCALE);
-    const steeringRate = state.driftMode ? DRIFT_STEERING_RATE : STEERING_RATE;
-    const turnAmount = steerInput * steeringRate * speedFactor * (1 + car.speed * 0.5);
+    const turnAmount = steerInput * DRIFT_STEERING_RATE * speedFactor * (1 + car.speed * 0.5);
 
     if (Math.abs(steerInput) > 0.1) {
         car.targetYaw += turnAmount;
@@ -238,8 +232,8 @@ function updateMovement(dt) {
 
     // Update velocity with acceleration
     // Formula: velocity = velocity * (1 - grip) + forwardVector * accel
-    // In drift mode, grip is lower, so velocity maintains more of its current direction (lags behind yaw)
-    const grip = state.driftMode ? DRIFT_VELOCITY_BLEND : 0.3; // Normal grip is higher
+    // Always using drift grip - velocity lags behind yaw for always-drifting feel
+    const grip = DRIFT_VELOCITY_BLEND; // Always use drift blend
     
     if (car.speed > 0.01) {
         // Blend velocity direction toward forward direction based on grip
@@ -258,8 +252,8 @@ function updateMovement(dt) {
     // Add forward acceleration
     car.velocity.add(accelVec);
 
-    // Apply friction (different in drift mode)
-    const friction = state.driftMode ? DRIFT_FRICTION : BASE_FRICTION;
+    // Apply friction (always using drift friction)
+    const friction = DRIFT_FRICTION;
     car.velocity.multiplyScalar(friction);
 
     // Limit speed
@@ -274,12 +268,6 @@ function updateDrift(dt) {
     const car = state.car;
     const keys = state.keys;
 
-    if (!state.driftMode) {
-        // Gradually reduce drift angle when not drifting
-        car.driftAngle *= DRIFT_ANGLE_DECAY;
-        return;
-    }
-
     // Steering input for drift angle adjustment
     let steerInput = 0;
     if (keys['a']) {
@@ -288,18 +276,8 @@ function updateDrift(dt) {
         steerInput = 1;
     }
 
-    // Build up drift angle progressively when steering
-    // This represents the target sideways yaw offset
-    if (Math.abs(steerInput) > 0.1 && car.speed > 0.05) {
-        car.driftAngle += steerInput * DRIFT_ANGLE_RATE * dt;
-        // Clamp drift angle
-        car.driftAngle = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, car.driftAngle));
-    } else {
-        // Gradually reduce drift angle when not steering
-        car.driftAngle *= DRIFT_ANGLE_DECAY;
-    }
-
-    // Calculate actual drift angle from velocity vs yaw for visual feedback
+    // Calculate actual drift angle from velocity vs yaw
+    // This represents how much the car is sliding
     if (car.speed > 0.05) {
         const velAngle = Math.atan2(car.velocity.x, car.velocity.z);
         let actualDriftAngle = velAngle - car.yaw;
@@ -307,13 +285,43 @@ function updateDrift(dt) {
         while (actualDriftAngle > Math.PI) actualDriftAngle -= Math.PI * 2;
         while (actualDriftAngle < -Math.PI) actualDriftAngle += Math.PI * 2;
         
-        // Smooth the displayed drift angle
-        car.driftAngle = actualDriftAngle * 0.5 + car.driftAngle * 0.5;
+        // Smooth the drift angle (never fully snaps back to zero - keeps small inertial sway)
+        const decayFactor = Math.abs(steerInput) > 0.1 ? 0.3 : DRIFT_ANGLE_DECAY;
+        car.driftAngle = actualDriftAngle * (1 - decayFactor) + car.driftAngle * decayFactor;
+        
+        // Keep small minimum drift even when not steering (inertial sway)
+        if (Math.abs(car.driftAngle) < 0.05 && Math.abs(steerInput) < 0.1) {
+            car.driftAngle *= 0.98; // Very slow decay, never fully zero
+        }
+    } else {
+        // Gradually reduce drift angle when stopped
+        car.driftAngle *= DRIFT_ANGLE_DECAY;
     }
 
-    // Spawn smoke particles
-    if (car.speed > 0.1 && Math.random() < SMOKE_SPAWN_RATE) {
-        spawnSmoke();
+    // Calculate visual drift offset for car mesh rotation
+    // Exaggerate the drift angle slightly for visual effect
+    const yawDiff = car.targetYaw - car.yaw;
+    let normalizedYawDiff = yawDiff;
+    while (normalizedYawDiff > Math.PI) normalizedYawDiff -= Math.PI * 2;
+    while (normalizedYawDiff < -Math.PI) normalizedYawDiff += Math.PI * 2;
+    
+    // Visual offset depends on turn strength and speed
+    const turnStrength = Math.abs(normalizedYawDiff);
+    const speedFactor = Math.min(car.speed / MAX_SPEED, 1.0);
+    const visualOffsetTarget = normalizedYawDiff * 1.5 * speedFactor; // Exaggerate drift visually
+    
+    // Smooth the visual offset to prevent snapping
+    car.visualDriftOffset += (visualOffsetTarget - car.visualDriftOffset) * 0.2;
+    
+    // Clamp visual offset to reasonable range (10-25° max)
+    const maxVisualAngle = Math.PI / 7; // ~25 degrees
+    car.visualDriftOffset = Math.max(-maxVisualAngle, Math.min(maxVisualAngle, car.visualDriftOffset));
+
+    // Spawn smoke particles when turning/steering
+    if (car.speed > 0.1 && (Math.abs(steerInput) > 0.1 || Math.abs(car.driftAngle) > 0.1)) {
+        if (Math.random() < SMOKE_SPAWN_RATE) {
+            spawnSmoke();
+        }
     }
 }
 
@@ -337,13 +345,9 @@ function updateCamera(dt) {
     camera.position.z += (targetZ - camera.position.z) * CAMERA_FOLLOW_SPEED;
     camera.position.y += (targetY - camera.position.y) * CAMERA_FOLLOW_SPEED;
 
-    // Camera yaw lag during drift (trails slightly)
-    if (state.driftMode && Math.abs(car.driftAngle) > 0.1) {
-        const driftYawOffset = car.driftAngle * CAMERA_YAW_LAG;
-        state.camera.targetYaw = car.yaw + driftYawOffset;
-    } else {
-        state.camera.targetYaw = car.yaw;
-    }
+    // Camera yaw lag - always trails slightly to emphasize drift direction
+    const driftYawOffset = car.driftAngle * CAMERA_YAW_LAG;
+    state.camera.targetYaw = car.yaw + driftYawOffset;
 
     // Look at car position (slightly ahead based on drift)
     const lookAtX = car.position.x + Math.sin(state.camera.targetYaw) * 2;
@@ -414,12 +418,14 @@ function updateUI() {
     const speedDisplay = document.getElementById('speed-display');
     const angleDisplay = document.getElementById('angle-display');
 
-    driftStatus.textContent = `Drift: ${state.driftMode ? 'ON' : 'OFF'}`;
-    driftStatus.className = state.driftMode ? 'on' : '';
+    // Always drifting - show brake status instead
+    const isBraking = state.keys[' '] || false;
+    driftStatus.textContent = `Brake: ${isBraking ? 'ON' : 'OFF'}`;
+    driftStatus.className = isBraking ? 'on' : '';
 
     speedDisplay.textContent = `Speed: ${state.car.speed.toFixed(2)}`;
 
-    const angleDeg = (state.car.driftAngle * 180 / Math.PI).toFixed(0);
+    const angleDeg = (Math.abs(state.car.driftAngle) * 180 / Math.PI).toFixed(0);
     angleDisplay.textContent = `Angle: ${angleDeg}°`;
 }
 
@@ -441,9 +447,9 @@ function update() {
     // Update position
     state.car.position.add(state.car.velocity.clone().multiplyScalar(dt * 60));
 
-    // Update car mesh
+    // Update car mesh with visual drift offset
     carMesh.position.copy(state.car.position);
-    carMesh.rotation.y = state.car.yaw + state.car.driftAngle;
+    carMesh.rotation.y = state.car.yaw + state.car.visualDriftOffset;
 
     // Update wheel rotation
     wheels.forEach(wheel => {
