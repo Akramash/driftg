@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arcade Drift Game</title>
+    <link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+    <div id="canvas-container"></div>
+    
+    <div id="hud">
+        <p id="drift-status">Drift: OFF</p>
+        <p id="speed-display">Speed: 0</p>
+        <p id="angle-display">Angle: 0°</p>
+    </div>
+    
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+    <script type="module" src="src/script.js"></script>
+</body>
+</html>

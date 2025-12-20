@@ -1,0 +1,53 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Courier New', monospace;
+    background: #000;
+    overflow: hidden;
+}
+
+#canvas-container {
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+#hud {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    color: #fff;
+    font-size: 18px;
+    z-index: 100;
+    background: rgba(0, 0, 0, 0.6);
+    padding: 15px 20px;
+    border-radius: 8px;
+    line-height: 1.8;
+}
+
+#hud p {
+    margin: 0;
+    white-space: nowrap;
+}
+
+#drift-status {
+    color: #f00;
+}
+
+#drift-status.on {
+    color: #0f0;
+}
+
+#speed-display {
+    color: #0ff;
+}
+
+#angle-display {
+    color: #ff0;
+}
