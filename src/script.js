@@ -13,7 +13,7 @@ const DRIFT_FRICTION = 0.94; // Reduced friction when drifting (~70% grip)
 
 // Steering
 const STEERING_RATE = 0.08; // Base steering sensitivity
-const DRIFT_STEERING_RATE = 0.12; // Increased steering in drift mode
+const DRIFT_STEERING_RATE = 0.02; // Increased steering in drift mode (tuned for ~1.25s to turn 90°)
 const TURN_LERP = 0.08; // Smoothness of yaw interpolation (0.05-0.1 range)
 const SPEED_TURN_SCALE = 0.3; // How much speed affects turn width
 
